@@ -24,6 +24,7 @@ class RecoveryReadinessTests(unittest.TestCase):
         good = dict(model='SM-T970', identity='uid=0(root) gid=0(root)', target='/dev/block/sda36',
                     size='243668070400', logical='4096', device_mm='259:20', mounts='1 0 0:1 / / rw - rootfs rootfs rw')
         self.assertEqual(MODULE.validate(**good), [])
+        self.assertEqual(MODULE.validate(**dict(good, size='115026669568')), [])
         for field, bad in [('model', 'SM-T733'), ('identity', 'uid=2000(shell)'),
                            ('target', '/dev/block/sda23'), ('size', '999'), ('logical', '512'),
                            ('mounts', '1 0 259:20 / /mnt/something rw - ext4 /dev/alias rw'),

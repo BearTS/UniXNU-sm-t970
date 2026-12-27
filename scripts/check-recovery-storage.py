@@ -6,7 +6,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-EXPECTED_BYTES = 243668070400
+EXPECTED_BYTES = {243668070400: 256, 115026669568: 128}   # unsplit userdata, by model storage
 
 
 def validate(model, identity, target, size, logical, mounts, device_mm, product=''):
@@ -20,7 +20,7 @@ def validate(model, identity, target, size, logical, mounts, device_mm, product=
         reasons.append('A root shell is required')
     if target.strip() != '/dev/block/sda36':
         reasons.append('userdata does not resolve to captured sda36')
-    if size.strip() != str(EXPECTED_BYTES):
+    if not size.strip().isdigit() or int(size) not in EXPECTED_BYTES:
         reasons.append('Partition size differs from captured GPT')
     if logical.strip() != '4096':
         reasons.append('Logical block size differs from captured target')

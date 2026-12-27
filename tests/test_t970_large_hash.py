@@ -5,7 +5,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / 'drivers/ShengUfs/T970LargeData.h'
+HEADER = ROOT / 'drivers/ShengUfs/T970Geometry.h'
 BACKUP = ROOT / 'out/dual-system/data-backup-20261115/data-before-reference-test.gz'
 
 class HeaderIdentityTest(unittest.TestCase):

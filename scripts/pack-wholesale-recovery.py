@@ -4,13 +4,16 @@ import argparse
 import hashlib
 import struct
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import t970_geometry
+
 PAGE = 4096
 BASE_SHA256 = "33efcec0915129321995cd4de57a3223f7fd41e36c8f73205f07fa97e7aeaeba"
-LARGE_SEED_SHA256 = "ca1543d1986cb1de5dd8ef6a3f01f48609e2a65a18bbf3f88f04b2d189031dcf"
 
 
 def require(condition, message):
@@ -47,7 +50,8 @@ def main():
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--payload", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--large-data-seed", action="store_true", help="allow only the reviewed 73 GiB seed")
+    parser.add_argument("--large-data-seed", action="store_true", help="allow only the reviewed seed for --storage")
+    parser.add_argument("--storage", type=int, choices=sorted(t970_geometry.LAYOUTS), default=256, help="tablet storage in GB")
     parser.add_argument("--trust-cache", type=Path,
                         help="reviewed owner trust bundle that may replace the wrapper's kernel.macho.trustcache")
     args = parser.parse_args()
@@ -76,7 +80,9 @@ def main():
         name = "Payloads/scratch-data.img"
         selected = fat_read(args.payload, name)
         if args.large_data_seed:
-            require(hashlib.sha256(selected).hexdigest() == LARGE_SEED_SHA256, "Unreviewed large Data seed")
+            expected = t970_geometry.layout(args.storage)["packed"]
+            require(expected is not None, f"No reviewed Data seed for the {args.storage} GB model yet")
+            require(hashlib.sha256(selected).hexdigest() == expected, "Unreviewed large Data seed")
         else:
             require(selected == fat_read(old_fat, name), f"Changed Recovery input: {name}")
 

@@ -2,11 +2,14 @@
 #include <cstring>
 #include <vector>
 #include "../drivers/ShengUfs/T970DataExtent.h"
-#include "../../UniXNU/drivers/RamBlock/PersistOverlay.h"
+#include "PersistOverlay.h"
 static uint32_t le32(const uint8_t *p) { return persist::get32(p); }
 static uint64_t le64(const uint8_t *p) { return persist::get64(p); }
 static uint32_t rootCrc32(const uint8_t *p, size_t n) { return persist::crc32(p,n); }
 #include "../drivers/ShengUfs/T970LargeData.h"
+static const T970Geometry *const kG = t970Geometry(37292800, 62458623);
+static const uint64_t kT970LargePages = kG->largePages, kT970LargeBlocks = t970LargeBlocks(*kG);
+static const uint64_t kT970LargeBitmapBlocks = kT970LargeBlocks - 1 - kT970LargePages, kT970LargeFirst = t970DataStart(*kG);
 struct Medium {
   std::vector<uint8_t> data = std::vector<uint8_t>((1 + kT970LargeBitmapBlocks) * 4096, 0xA5);
   int calls = 0, fail = -1;
@@ -41,19 +44,19 @@ int main() {
   // must never classify a partially initialized overlay as an existing one.
   for (int fail = 0; fail < 4; ++fail) {
     Medium m; m.data[32]='N'; m.data[33]='X'; m.data[34]='S'; m.data[35]='B'; m.fail=fail;
-    assert(t970LargeHeaderState(m.data.data(), kT970DirectHeaderHash) == 1);
+    assert(t970LargeHeaderState(kG,m.data.data(), kT970DirectHeaderHash) == 1);
     std::vector<uint8_t> bits(kT970LargeBitmapBlocks*4096);
     persist::Overlay o; assert(o.open(m,kT970LargePages,kT970LargeSeed,false,bits.data(),true) == persist::Open::Failed);
     // If a committed header is visible, bitmap initialization preceded it.
-    int state=t970LargeHeaderState(m.data.data(), kT970DirectHeaderHash);
+    int state=t970LargeHeaderState(kG,m.data.data(), kT970DirectHeaderHash);
     if (state == 0) for (size_t i=4096;i<m.data.size();++i) assert(m.data[i] == 0);
     m.fail=-1; m.calls=0;
     persist::Overlay retry;
     assert(retry.open(m,kT970LargePages,kT970LargeSeed,false,bits.data(),state == 1) != persist::Open::Failed);
-    assert(t970LargeHeaderState(m.data.data(), nullptr) == 0);
+    assert(t970LargeHeaderState(kG,m.data.data(), nullptr) == 0);
     int before=m.calls; persist::Overlay resumed;
     assert(resumed.open(m,kT970LargePages,kT970LargeSeed,false,bits.data(),false) == persist::Open::Resumed);
     assert(m.calls==before && resumed.present==0);
   }
-  uint8_t invalid[4096]={}; assert(t970LargeHeaderState(invalid,nullptr)==-1);
+  uint8_t invalid[4096]={}; assert(t970LargeHeaderState(kG,invalid,nullptr)==-1);
 }

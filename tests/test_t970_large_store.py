@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Exercise the actual provider-open function with rejected geometry and headers."""
+import os
 from pathlib import Path
 import subprocess
 import tempfile
+import unittest
 root = Path(__file__).resolve().parents[1]
 src = (root/'drivers/ShengUfs/NativeUfs.cpp').read_text()
 a=src.index('extern "C" int native_ufs_store_open (')
@@ -20,6 +22,8 @@ static uint32_t le32(const uint8_t *p){return persist::get32(p);}
 static uint64_t le64(const uint8_t *p){return persist::get64(p);}
 static uint32_t rootCrc32(const uint8_t *p,size_t n){return persist::crc32(p,n);}
 #include "T970LargeData.h"
+static const T970Geometry &kG = kT970Geometries[0];
+static const uint64_t kT970LargePages = kG.largePages, kT970LargeBlocks = t970LargeBlocks(kG), kT970LargeFirst = t970DataStart(kG);
 uint8_t native_ram_block_seed_sha256[32], block[4096], digest[32];
 struct { bool valid=true; uint64_t first=37292800,last=62458623,imageBytes=9382658048ULL; } gStoreGeometry;
 struct { bool ready=true; } gHost;
@@ -55,8 +59,11 @@ int main(){
  assert(native_ufs_store_open(kT970LargeBlocks,&first,&why) && opens==1 && !gT970LargeNeedsInit);
 }
 '''
+ramblock = Path(os.environ.get('RAMBLOCK', root.parent / 'UniXNU/drivers/RamBlock'))
+if not (ramblock / 'PersistOverlay.h').is_file():
+    raise unittest.SkipTest('RamBlock at the feeds.toml pin is needed; set RAMBLOCK')
 with tempfile.TemporaryDirectory() as temp:
     p=Path(temp)/'test.cpp';p.write_text(prefix+function+suffix)
     exe=Path(temp)/'test'
-    subprocess.run(['clang++','-std=c++17','-Wall','-Wextra','-Werror','-Wno-pointer-bool-conversion','-fsanitize=address,undefined','-I',str(root/'drivers/ShengUfs'),'-I',str(root.parent/'UniXNU/drivers/RamBlock'),str(p),'-o',str(exe)],check=True)
+    subprocess.run(['clang++','-std=c++17','-Wall','-Wextra','-Werror','-Wno-pointer-bool-conversion','-fsanitize=address,undefined','-I',str(root/'drivers/ShengUfs'),'-I',str(ramblock),str(p),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

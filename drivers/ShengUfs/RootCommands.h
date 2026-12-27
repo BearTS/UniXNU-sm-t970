@@ -389,9 +389,17 @@ static bool hostStoreOpen (uint64_t first, uint64_t blocks)
   return true;
 }
 
+// The unixnu partition found in the GPT. Empty until then, so no write can reach Android whatever a window says.
+static uint64_t gOwnedFirst = 1, gOwnedLast = 0;
+static bool hostOwned (uint64_t lba, uint32_t blocks)
+{
+  return blocks && lba >= gOwnedFirst && lba <= gOwnedLast && blocks - 1 <= gOwnedLast - lba;
+}
+
 // WRITE(10) of `blocks` 4096-byte blocks from src to lba on LUN 0; the range must lie inside one open window.
 static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const void *src, bool fua = false)
 {
+  if (!hostOwned (lba, blocks)) return kIOReturnNotPermitted;
   if (!gHost.ready || !src || !blocks || blocks > kDataMax / 4096 || lun != 0 || !hostInWindow (lba, blocks)) {
     return kIOReturnBadArgument;
   }

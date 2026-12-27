@@ -1459,6 +1459,8 @@ static void t970ApfsProbe (void)
 // completed container. Matching earlier writes may be resumed on the next boot.
 static bool t970ApfsSeed (uint64_t first, uint64_t blocks, bool writable)
 {
+  // The seed superblock states one container size; never put it in an extent of another size.
+  if (blocks != kT970ApfsSeedImageBlocks) return false;
   uint8_t *block = static_cast<uint8_t *> (IOMalloc (4096));
   if (!block) return false;
   IOReturn status = hostRead4k (0, first, 1, block);
@@ -1556,7 +1558,7 @@ extern "C" int native_ufs_store_open (uint64_t blocks, uint64_t *firstLba, const
         uint8_t digest[32]; SHA256_CTX context;
         SHA256_Init (&context); SHA256_Update (&context, header, sizeof (header)); SHA256_Final (digest, &context);
         native_t970_store_open_stage = 8;
-        headerState = t970LargeHeaderState (header, digest);
+        headerState = t970LargeHeaderState (t970Geometry (gStoreGeometry.first, gStoreGeometry.last), header, digest);
         if (headerState == 1 && (init != 1 || mode != 2)) headerState = -1;
       } else headerState = t970DataHeaderState (header, native_ram_block_seed_sha256);
       if (headerState < 0) reason = "store header is foreign, damaged or for another seed";
@@ -2059,12 +2061,9 @@ static bool t970PublishData (IOService *owner, const RootLayout *layout)
     return false;
   }
   // The policy carriers and the existing SHNGDATA overlay must remain intact.
-  if (layout->imageBytes != 9382658048ULL) return false;
-  const uint64_t first = 42816256ULL, last = 62065402ULL;
-  if (first > last) {
-    IOLog ("NativeUfs: t970 Data refused: no room after the image (first=%llx last=%llx)\n", first, last);
-    return false;
-  }
+  const T970Geometry *g = t970Geometry (layout->userdataFirst, layout->userdataLast);
+  if (!g || layout->imageBytes != kT970ImageBytes) return false;
+  const uint64_t first = t970DataStart (*g), last = t970DataEnd (*g);
   if (!t970DataExtentSafe (layout->userdataFirst, layout->userdataLast, first, last)) {
     IOLog ("NativeUfs: t970 Data refused: overlaps a protected range or leaves unixnu\n");
     return false;
@@ -3221,6 +3220,8 @@ bool NativeUfs::start (IOService *provider)
   if (usable) {
     gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
                        layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount, layout->logFirst, layout->logLast };
+    gOwnedFirst = layout->userdataFirst;
+    gOwnedLast = layout->userdataLast;
   }
   IOFree (layout, sizeof (RootLayout));
   if (!usable) {
@@ -3269,6 +3270,8 @@ bool NativeUfs::startRoot (IOService *provider)
 #endif
   gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
                      layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount, layout->logFirst, layout->logLast };
+  gOwnedFirst = layout->userdataFirst;
+  gOwnedLast = layout->userdataLast;
   t970ApfsProbe ();
   const char *names[4] = {};
   for (unsigned i = 0; i < layout->windows; ++i) names[i] = layout->window[i].name;

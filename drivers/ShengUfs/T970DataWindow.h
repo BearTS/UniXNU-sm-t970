@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Included after RootLayout.h for the on-disk endian and CRC helpers.
 #pragma once
+#include "T970Geometry.h"
 
 constexpr uint64_t kT970DataPages = (512ULL << 20) / 4096;
 constexpr uint64_t kT970DataBlocks = 1 + (kT970DataPages + 32767) / 32768 + kT970DataPages;
@@ -10,8 +11,8 @@ static uint64_t t970DataFirst (uint32_t unixnu, uint32_t reset, uint64_t first, 
 {
   // The deployed layout uses LUN 0 and 4096-byte LBAs. Pin both ends so a
   // missing selector or another partition cannot grant a write window.
-  if (unixnu != 1 || reset || first != 37292800 || last != 62458623 ||
-      imageBytes != 9382658048ULL || blocks != kT970DataBlocks || reserve != 262144)
+  if (unixnu != 1 || reset || !t970Geometry (first, last) ||
+      imageBytes != kT970ImageBytes || blocks != kT970DataBlocks || reserve != kT970ReserveBlocks)
     return 0;
   return last + 1 - reserve - blocks;
 }

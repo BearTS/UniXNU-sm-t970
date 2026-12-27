@@ -24,7 +24,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def pack(device, base, payload_image, output, work, large_data_seed=False, trust_cache=None):
+def pack(device, base, payload_image, output, work, large_data_seed=False, trust_cache=None, storage=256):
     """Install the built FAT payload in the tested Recovery wrapper."""
     packer = device / 'scripts/pack-wholesale-recovery.py'
     spec = importlib.util.spec_from_file_location('pack_wholesale', packer)
@@ -47,7 +47,7 @@ def pack(device, base, payload_image, output, work, large_data_seed=False, trust
     command = [sys.executable, str(packer), '--base', str(base), '--payload', str(payload_image),
                '--output', str(output)]
     if large_data_seed:
-        command.append('--large-data-seed')
+        command += ['--large-data-seed', '--storage', str(storage)]
     if trust_cache:
         # A reviewed owner bundle replaces the wrapper's own cache; the packer checks the bytes it ships.
         command += ['--trust-cache', str(trust_cache)]
@@ -70,7 +70,8 @@ def main():
     parser.add_argument('--data-ramdisk', type=Path,
                         default=device / 'out/step7/data-seed-512/data-512.dbr',
                         help='persistent Data seed (the existing DBRDISK1 image)')
-    parser.add_argument('--large-data-seed', action='store_true', help='use the reviewed 73 GiB Data seed')
+    parser.add_argument('--large-data-seed', action='store_true', help='use the reviewed Data seed for --storage')
+    parser.add_argument('--storage', type=int, choices=(128, 256), default=256, help='tablet storage in GB')
     parser.add_argument('--gpu-addon', type=Path,
                         help='owner GPU addon (scripts/make-gpu-addon.py) shipped in the payload; the kernel writes its '
                              'files into the Data volume at boot, so a plugin rebuild reaches the tablet without reseeding Data')
@@ -139,7 +140,7 @@ def main():
     # The tested wrapper already carries the firmware, the shim, the device tree
     # and the persistent Data seed; only the FAT payload is replaced.
     boot = pack(device, base, image, output / 'boot.img', output, args.large_data_seed,
-                args.owner_trust_cache.resolve() if args.owner_trust_cache else None)
+                args.owner_trust_cache.resolve() if args.owner_trust_cache else None, args.storage)
     # pack() replaces the generated payload's seed with the one from the tested
     # Recovery wrapper. Report the bytes actually shipped, not the earlier input.
     payload_report_path = output / 'payload' / 'payload.json'

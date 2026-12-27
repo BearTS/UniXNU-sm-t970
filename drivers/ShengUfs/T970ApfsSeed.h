@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 
+static const uint64_t kT970ApfsSeedImageBlocks = 19249147;
 static const uint32_t kT970ApfsSeedBlocks = 32;
 static const uint32_t kT970ApfsSeedIndex[kT970ApfsSeedBlocks] = {0,1,2,3,4,281,282,283,284,285,286,27953,27954,27969,27970,27971,27972,27973,27974,27975,27976,27977,293043,293044,293045,293046,293047,293048,293049,293050,553318,553319};
 static const uint8_t kT970ApfsSeedData[] = {

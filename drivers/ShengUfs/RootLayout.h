@@ -174,7 +174,7 @@ static bool findRootLayout (RootLayout *layout, const char **why)
       found = true;
     }
   }
-  if (!found || layout->userdataFirst != 37292800 || layout->userdataLast != 62458623) {
+  if (!found || !t970Geometry (layout->userdataFirst, layout->userdataLast)) {
     *why = "no unixnu partition";
     return false;
   }
