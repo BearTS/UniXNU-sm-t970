@@ -1,4 +1,5 @@
 #define NATIVE_GPU_TRACE_OPTIONAL
+#include "T970VsyncPace.h"
 #include "NativeGpuTrace.h"
 #include "NativeLegacyRequest.h"
 // SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -652,7 +653,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
         IOWorkLoop *loop=getWorkLoop();
         if(!loop){OSSafeReleaseNULL(hwVsyncMap);hwmdp=nullptr;return false;}
         IOTimerEventSource *timer=IOTimerEventSource::timerEventSource(this,&NativeLegacyDisplay::hwVsyncFired);
-        if(!timer)return false;
+        if(!timer){OSSafeReleaseNULL(hwVsyncMap);hwmdp=nullptr;return false;}
         if(loop->addEventSource(timer)!=kIOReturnSuccess){timer->release();OSSafeReleaseNULL(hwVsyncMap);hwmdp=nullptr;return false;}
         hwVsyncTimer=timer;hwVsync=true;
         IOLog("t970 hwvsync: intf=%x index=%u frames_moved=%u frame=%u line=%u\n",hwIntfBase,chosen,best,
@@ -662,7 +663,8 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     static void hwVsyncFired(OSObject *owner,IOTimerEventSource *) {static_cast<NativeLegacyDisplay *>(owner)->hwVsyncTick();}
     void hwVsyncTick() {
         if(!hwVsyncTimer)return;
-        if(!vsyncWanted()){hwVsyncTimer->cancelTimeout();native_legacy_vsync_observed(2,vsyncHz);return;}
+        // Clear the armed flag, or the next client could never restart the tick.
+        if(!vsyncWanted()){vsyncArmed=false;hwVsyncTimer->cancelTimeout();native_legacy_vsync_observed(2,vsyncHz);return;}
         const uint64_t now=mach_absolute_time();
         const uint32_t frame=hwmdp[(hwIntfBase+kHwIntfFrameCount)/4];
         if(frame!=hwLastFrame) {
@@ -676,14 +678,15 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
             // The panel may run at twice the rate the family configured (this one is 120 Hz against a 60 Hz grid):
             // keep the notifications on the family's cadence but phase-lock them to a real panel frame.
             if(!hwLastNotify || now-hwLastNotify>=vsyncInterval-vsyncInterval/4) {
-                uint64_t interval=vsyncInterval;
-                if(hwInterval)nanoseconds_to_absolutetime(hwInterval,&interval);
-                native_legacy_vsync_notify(this,now,mach_continuous_time(),interval);
+                uint64_t panel=0;
+                if(hwInterval)nanoseconds_to_absolutetime(hwInterval,&panel);
+                native_legacy_vsync_notify(this,now,mach_continuous_time(),t970VsyncReportedInterval(vsyncInterval,panel));
                 hwLastNotify=now;hwNotify=hwNotify+1;
             }
-            if(!hwLastLog || now-hwLastLog>5000000000ull) {
+            uint64_t sinceLog=0;if(hwLastLog)absolutetime_to_nanoseconds(now-hwLastLog,&sinceLog);
+            if(!hwLastLog || sinceLog>5000000000ull) {
                 hwLastLog=now;
-                uint64_t mean=0;absolutetime_to_nanoseconds(hwInterval,&mean);
+                const uint64_t mean=hwInterval;   // already nanoseconds
                 IOLog("t970 hwvsync: intf=%x frames=%llu notify=%llu mean_us=%llu min_us=%llu max_us=%llu\n",hwIntfBase,
                       (unsigned long long)hwFrames,(unsigned long long)hwNotify,(unsigned long long)(mean/1000),
                       (unsigned long long)(hwGapMin/1000),(unsigned long long)(hwGapMax/1000));
