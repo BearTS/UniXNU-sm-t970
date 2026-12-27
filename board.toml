@@ -132,8 +132,9 @@ size_mib = 77
 fill = 0.999
 loader = "firmware"
 title = "UniXNU"
-# Full span from 0x80000000 to the end of the last bank (0x280000000).
-dram_size = "0x200000000"
+# 6 GB model: 0x80000000 to the end of its last bank (0x200000000). The owned window below ends
+# before that, so the 8 GB model can use this value too.
+dram_size = "0x180000000"
 # Eight cores with the SM8250 IPI routing UniXNU-alioth/sheng qualified: ArmCpu issues PSCI
 # CPU_ON only with smp; SGIs do not reach these cores, so IPIs are SPIs and each core
 # signals itself once. armcpu-diagnostics reports each SMP step on the console.
@@ -155,9 +156,10 @@ panic_screen = true
 # backboardd never presents, and with offline-legacy-pm the start() refusal path stops in the original stop()
 # (v16-v22). The persistent log in winre replaces the verbose console.
 # The argument line the device boots: copied from the packed cadence-b / tu-default-a Recovery menu
-# on 2026-11-17, not re-derived from earlier board drafts. It measures 994 of the 1000-byte payload
-# limit, so these four supported arguments are not passed and cannot be added without dropping others:
-#   armcpu-self-ipi=1, armcpu-diagnostics=1, panic_on_crash_disabled=1, no-lc=1
+# on 2026-11-17, with one swap: no-lc=1 replaces t970-qud-resume=1, which t970-usb bit 0 makes unused.
+# Safari's web process needs no-lc=1 (main port, combo26). It turns off launch-constraint checks for every
+# process. The payload limit is 1000 bytes, so these supported arguments are still not passed:
+#   armcpu-self-ipi=1, armcpu-diagnostics=1, panic_on_crash_disabled=1
 kernel_args = [
   "boot-progress=3",
   "t970-large-data=1",
@@ -174,7 +176,7 @@ kernel_args = [
   "t970-sensors=243",
   "t970-usb=37",
   "t970-qud-retry=1",
-  "t970-qud-resume=1",
+  "no-lc=1",
   "banner=0",
   "tu-debug=noubwc,nocb",
   "kt_fixed_zones=120",
